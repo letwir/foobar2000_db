@@ -1,0 +1,123 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_POSTGRESQL",
+      "label": "PostgreSQL",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource"
+    }
+  ],
+  "annotations": { "list": [] },
+  "editable": true,
+  "id": null,
+  "title": "foobar2000 Playback Analytics (Draft)",
+  "uid": "foobar2000-playback-draft",
+  "tags": ["foobar2000", "music", "feature", "draft"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": { "from": "now-30d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "hostname",
+        "label": "Host",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+        "definition": "SELECT DISTINCT hostname FROM raw.foobar2000_stats WHERE hostname IS NOT NULL ORDER BY hostname",
+        "query": "SELECT DISTINCT hostname FROM raw.foobar2000_stats WHERE hostname IS NOT NULL ORDER BY hostname",
+        "includeAll": true,
+        "multi": true,
+        "current": { "selected": true, "text": "All", "value": "$__all" },
+        "refresh": 1,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "最終再生時刻",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 8, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+      "fieldConfig": {
+        "defaults": { "unit": "dateTimeAsIso", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green" }] } },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "graphMode": "none", "textMode": "auto" },
+      "targets": [{
+        "refId": "A",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+        "format": "table",
+        "rawQuery": true,
+        "rawSql": "SELECT MAX(last_played_at) AS last_played_at FROM raw.foobar2000_stats WHERE last_played_at IS NOT NULL AND hostname IN (${hostname:sqlstring})"
+      }]
+    },
+    {
+      "id": 2,
+      "title": "総再生数・アーティスト数",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 16, "x": 8, "y": 0 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "orientation": "horizontal", "graphMode": "none", "textMode": "auto" },
+      "targets": [{
+        "refId": "A",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+        "format": "table",
+        "rawQuery": true,
+        "rawSql": "SELECT COALESCE(SUM(s.play_count), 0) AS total_plays, COUNT(DISTINCT t.artist) AS artist_count FROM raw.foobar2000_stats s JOIN raw.foobar2000_tracks t USING (audio_md5) WHERE t.artist IS NOT NULL AND s.hostname IN (${hostname:sqlstring})"
+      }]
+    },
+    {
+      "id": 3,
+      "title": "アーティスト別再生数 TOP 15",
+      "type": "barchart",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": { "orientation": "horizontal", "xField": "artist", "showValue": "auto", "legend": { "displayMode": "hidden" } },
+      "targets": [{
+        "refId": "A",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+        "format": "table",
+        "rawQuery": true,
+        "rawSql": "SELECT t.artist, SUM(s.play_count) AS total_plays FROM raw.foobar2000_stats s JOIN raw.foobar2000_tracks t USING (audio_md5) WHERE t.artist IS NOT NULL AND s.hostname IN (${hostname:sqlstring}) GROUP BY t.artist ORDER BY total_plays DESC LIMIT 15"
+      }]
+    },
+    {
+      "id": 4,
+      "title": "最近の再生履歴（50件）",
+      "type": "table",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": { "showHeader": true, "sortBy": [{ "displayName": "last_played_at", "desc": true }], "footer": { "show": true, "countRows": true } },
+      "targets": [{
+        "refId": "A",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+        "format": "table",
+        "rawQuery": true,
+        "rawSql": "SELECT s.last_played_at, t.artist, t.title, s.play_count, s.hostname, t.filepath FROM raw.foobar2000_stats s JOIN raw.foobar2000_tracks t USING (audio_md5) WHERE s.last_played_at IS NOT NULL AND s.hostname IN (${hostname:sqlstring}) ORDER BY s.last_played_at DESC LIMIT 50"
+      }]
+    },
+    {
+      "id": 5,
+      "title": "アーティスト別集計",
+      "type": "table",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 13 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": { "showHeader": true, "sortBy": [{ "displayName": "total_plays", "desc": true }], "footer": { "show": true, "countRows": true } },
+      "targets": [{
+        "refId": "A",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_POSTGRESQL}" },
+        "format": "table",
+        "rawQuery": true,
+        "rawSql": "SELECT t.artist, COUNT(DISTINCT t.filepath) AS track_count, SUM(s.play_count) AS total_plays, MAX(s.last_played_at) AS last_played_at FROM raw.foobar2000_stats s JOIN raw.foobar2000_tracks t USING (audio_md5) WHERE t.artist IS NOT NULL AND s.hostname IN (${hostname:sqlstring}) GROUP BY t.artist ORDER BY total_plays DESC"
+      }]
+    }
+  ]
+}
