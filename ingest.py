@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import sqlite3
 import struct
@@ -8,6 +9,12 @@ import socket
 import tomllib
 import psycopg
 import tempfile
+
+
+VIRTUAL_TRACK = re.compile(
+    r"^(?P<source>.+?\.(?:flac|wav))\.\#-\#\.(?P<number>\d+)\..+\.(?:flac|wav)$",
+    re.IGNORECASE,
+)
 
 # Ensure UTF-8 output
 if hasattr(sys.stdout, 'reconfigure'):
@@ -80,6 +87,47 @@ def clean_filepath(uri):
     if plus_idx != -1 and uri[plus_idx+1:].startswith('file://'):
         return uri[plus_idx+1:]
     return uri
+
+def parse_subsong(uri):
+    """Return foobar's numeric subsong prefix from e.g. ``5+file://...``."""
+    if not uri or '+' not in uri:
+        return 0
+    prefix = uri.split('+', 1)[0]
+    return int(prefix) if prefix.isdigit() else 0
+
+def parse_track_number(value):
+    """Parse the first component of foobar's tracknumber tag (``2/12`` -> 2)."""
+    if not value:
+        return 0
+    match = re.search(r"\d+", str(value))
+    return int(match.group(0)) if match else 0
+
+def track_key(path, track_number):
+    """Match TrackFS's stable key format for a foobar source path."""
+    match = VIRTUAL_TRACK.match(path or "")
+    source_path = match.group("source") if match else path
+    number = track_number if track_number and track_number > 0 else 0
+    return f"{source_path}#01-{number:02d}"
+
+def build_foobar_listen_rows(tracks, hostname, source_db_name):
+    """Build source-shaped listening rows without touching the database."""
+    rows = []
+    for track in tracks.values():
+        source_path = track['filepath']
+        rows.append((
+            track_key(source_path, parse_track_number(track.get('tracknumber'))),
+            hostname,
+            source_path,
+            track.get('source_subsong', 0),
+            track.get('play_count'),
+            track.get('first_played_at'),
+            track.get('last_played_at'),
+            None,
+            track.get('added_at'),
+            track.get('rating'),
+            source_db_name,
+        ))
+    return rows
 
 def load_config(config_path="config.toml"):
     with open(config_path, "rb") as f:
@@ -202,7 +250,8 @@ def main():
             'first_played_at': None,
             'last_played_at': None,
             'lyrics_path': None,
-            'lyrics_url': None
+            'lyrics_url': None,
+            'source_subsong': parse_subsong(name)
         }
         md5_to_filepath[md5_upper] = filepath
         # Also map without subsong prefix for fallback playlist resolution
@@ -451,6 +500,12 @@ def main():
             track['lyrics_url']
         ))
 
+    listen_insert_data = build_foobar_listen_rows(
+        tracks,
+        hostname,
+        os.path.basename(config["source"]["metadb_path"]),
+    )
+
     print(f"Ingesting into PostgreSQL ({hostname})...")
     
     try:
@@ -505,6 +560,29 @@ def main():
                 for i in range(0, len(stats_insert_data), batch_size):
                     batch = stats_insert_data[i:i+batch_size]
                     cur.executemany(stats_query, batch)
+
+                # TrackFS-compatible foobar listening facts.
+                if listen_insert_data:
+                    print("  Ingesting raw.listen_foobar2000_flac...")
+                    listen_query = """
+                        INSERT INTO raw.listen_foobar2000_flac (
+                            track_key, foobar_profile, source_path, source_subsong,
+                            play_count, first_played_at, last_played_at, loved,
+                            added_at, rating, source_db_name
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ON CONFLICT (track_key, foobar_profile) DO UPDATE SET
+                            source_path = EXCLUDED.source_path,
+                            source_subsong = EXCLUDED.source_subsong,
+                            play_count = EXCLUDED.play_count,
+                            first_played_at = EXCLUDED.first_played_at,
+                            last_played_at = EXCLUDED.last_played_at,
+                            loved = EXCLUDED.loved,
+                            added_at = EXCLUDED.added_at,
+                            rating = EXCLUDED.rating,
+                            source_db_name = EXCLUDED.source_db_name,
+                            imported_at = now();
+                    """
+                    cur.executemany(listen_query, listen_insert_data)
 
                 # 4. Bulk Upsert Playlists
                 if playlist_list:

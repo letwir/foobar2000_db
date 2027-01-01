@@ -68,3 +68,5 @@ CREATE TABLE IF NOT EXISTS raw.foobar2000_configs (
 
 CREATE INDEX IF NOT EXISTS idx_fb2k_tracks_artist_album ON raw.foobar2000_tracks(artist, album);
 CREATE INDEX IF NOT EXISTS idx_fb2k_tracks_filepath ON raw.foobar2000_tracks(filepath);
+
+\ir listen_flac.sql

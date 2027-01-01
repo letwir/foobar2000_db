@@ -1,6 +1,7 @@
 -- Clean up all data in raw.foobar2000_* tables to start fresh
 
 TRUNCATE TABLE 
+    raw.listen_foobar2000_flac,
     raw.foobar2000_playlist_tracks,
     raw.foobar2000_playlists,
     raw.foobar2000_stats,

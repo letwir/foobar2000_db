@@ -16,6 +16,9 @@ NAS などの共有ライブラリ環境を前提とし、複数の PC（ホス�
 psql -h <host> -U <user> -d <dbname> -f setup/init.sql
 ```
 
+`setup/init.sql` には、TrackFS と共通利用する `raw.listen_foobar2000_flac` と
+`feature.listen_flac` のスキーマも含まれます。
+
 ### B) 設定ファイルの編集 - Editing the Configuration File
 `config.toml` を作成し、接続先 PostgreSQL URL と AppData 配下の SQLite データベースへのパスを指定します。 - Create `config.toml` and specify the destination PostgreSQL URL and paths to the SQLite databases under AppData.
 ```toml
@@ -34,6 +37,13 @@ db_dir = "your\\path\\to\\repo\\foobar2000_db\\db"
 Python を用いて ETL インジェスト処理を実行します。不定期で何度実行しても、最新状態に安全に同期される冪等性が保証されています。 - Run the ETL ingestion process using Python. It is guaranteed to be idempotent, meaning you can run it repeatedly to safely synchronize the database with the latest state.
 ```bash
 python.exe ingest.py
+```
+
+同じ実行で `raw.listen_foobar2000_flac` も UPSERT されます。Windows タスク
+スケジューラへ毎時登録する場合は、PowerShell で次を実行します。
+
+```powershell
+.\register_task.ps1 -StartTime 03:00 -IntervalHours 1
 ```
 
 ### D) データの初期化（やり直し） - Clearing Data (Resetting)
