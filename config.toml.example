@@ -1,0 +1,9 @@
+[database]
+url = "postgresql://YOUR_USER:YOUR_PASSWORD@localhost:5432/YOUR_DATABASE"
+
+[source]
+metadb_path = "db/metadb.sqlite"
+customdb_path = "db/customdb.sqlite"
+
+[target]
+db_dir = "db"

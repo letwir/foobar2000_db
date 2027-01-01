@@ -4,3 +4,4 @@ metadb.sqlite
 scratch/
 changeLOG*
 config.toml
+config.toml.temp
